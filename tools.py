@@ -12,6 +12,7 @@ from pathlib import Path
 CONFIG_PREFIX = "mongo-transfer-"
 TOOLS = ("mongodump", "mongorestore", "mongoexport", "mongoimport")
 FORMATS = {".json": "json", ".csv": "csv", ".bson": "bson"}
+EXTERNAL_AUTH = {"MONGODB-X509", "MONGODB-AWS", "MONGODB-OIDC", "GSSAPI", "PLAIN"}
 
 
 def find_tools_dir(preferred=None):
@@ -26,15 +27,20 @@ def find_tools_dir(preferred=None):
 
 
 def strip_db(uri):
-    """URI 帶資料庫會跟 --db 衝突，移到 authSource 以保留原本的驗證來源"""
+    """URI 帶資料庫會跟 --db 衝突，移到 authSource 以保留原本的驗證來源；
+    沒寫 authSource 時 mongo tools 會拿 --db 當驗證來源，所以補上 driver 預設的 admin
+    （SRV 交給 TXT 紀錄；外部驗證機制要用 $external，交給 driver）"""
     scheme, sep, rest = uri.partition("://")
-    hosts, _, tail = rest.partition("/")
-    db, _, query = tail.partition("?")
-    if not db:
-        return uri
-    if not any(p.split("=", 1)[0].lower() == "authsource" for p in query.split("&")):
-        query = f"{query}&authSource={db}" if query else f"authSource={db}"
-    return f"{scheme}{sep}{hosts}/?{query}"
+    rest, _, query = rest.partition("?")
+    hosts, _, db = rest.partition("/")
+    params = [p for p in query.split("&") if p]
+    opts = {k.lower(): v for k, _, v in (p.partition("=") for p in params)}
+    use_admin = ("@" in hosts and not scheme.endswith("+srv")
+                 and opts.get("authmechanism", "").upper() not in EXTERNAL_AUTH)
+    source = db or ("admin" if use_admin else "")
+    if source and "authsource" not in opts:
+        params.append(f"authSource={source}")
+    return f"{scheme}{sep}{hosts}/" + ("?" + "&".join(params) if params else "")
 
 
 def mask_credentials(text):

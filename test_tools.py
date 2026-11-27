@@ -6,8 +6,14 @@ import tools
 
 
 def test():
-    assert tools.strip_db("mongodb://h:1") == "mongodb://h:1"
-    assert tools.strip_db("mongodb://u:p@h:1/") == "mongodb://u:p@h:1/"
+    assert tools.strip_db("mongodb://h:1") == "mongodb://h:1/"
+    assert tools.strip_db("mongodb://u:p@h:1/") == "mongodb://u:p@h:1/?authSource=admin"
+    assert tools.strip_db("mongodb://u:p@h:1?tls=true") == "mongodb://u:p@h:1/?tls=true&authSource=admin"
+    assert tools.strip_db("mongodb://u:p@h:1?authSource=other") == "mongodb://u:p@h:1/?authSource=other"
+    assert tools.strip_db("mongodb+srv://u:p@c.net") == "mongodb+srv://u:p@c.net/"
+    assert tools.strip_db("mongodb://CN=x@h?authMechanism=MONGODB-X509") == "mongodb://CN=x@h/?authMechanism=MONGODB-X509"
+    assert tools.strip_db("mongodb://u:p@h?authMechanism=SCRAM-SHA-256") == \
+        "mongodb://u:p@h/?authMechanism=SCRAM-SHA-256&authSource=admin"
     assert tools.strip_db("mongodb://u:p@h:1/app") == "mongodb://u:p@h:1/?authSource=app"
     assert tools.strip_db("mongodb://u:p@a,b/app?replicaSet=rs") == "mongodb://u:p@a,b/?replicaSet=rs&authSource=app"
     assert tools.strip_db("mongodb+srv://u:p@c.net/app?authSource=admin") == "mongodb+srv://u:p@c.net/?authSource=admin"
